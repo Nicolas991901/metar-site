@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Visor METAR</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #1e1e1e; color: #eee; margin: 0; padding: 20px; }
+    h1 { text-align: center; }
+    table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+    th, td { border: 1px solid #444; padding: 8px; text-align: center; }
+    th { background: #333; cursor: pointer; }
+    tr:nth-child(even) { background: #2a2a2a; }
+    button { margin-top: 20px; padding: 10px 15px; border: none; border-radius: 5px;
+             background: #0078d7; color: white; cursor: pointer; }
+    button:hover { background: #005fa3; }
+    #timer { margin-top: 10px; font-size: 0.9em; color: #ccc; }
+  </style>
+</head>
+<body>
+  <h1>Visor METAR Automático</h1>
+  <button onclick="fetchMetars()">Actualizar ahora</button>
+  <div id="timer"></div>
+  <table id="metarTable">
+    <thead>
+      <tr>
+        <th onclick="sortTable(0)">Estación</th>
+        <th onclick="sortTable(1)">Hora UTC</th>
+        <th>Temp (°C)</th>
+        <th>Rocío (°C)</th>
+        <th>Viento</th>
+        <th>Ráfaga</th>
+        <th>Visib</th>
+        <th>QNH (inHg)</th>
+        <th>Tiempo</th>
+        <th>CAT</th>
+        <th>Tipo</th>
+        <th>METAR</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const STATIONS = ["SAAP","SAAR","SACO","SAOC","SADP","SABE","SASA","SASJ","SART","SARI","SANU","SAME"];
+    const REFRESH_SECONDS = 300; // 5 minutos
+    let countdown = REFRESH_SECONDS;
+
+    async function fetchMetars() {
+      try {
+        const url = `https://aviationweather.gov/api/data/metar?ids=${STATIONS.join(",")}&format=json`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Error al obtener datos");
+        const data = await res.json();
+        renderTable(data);
+        countdown = REFRESH_SECONDS;
+      } catch (err) {
+        alert("Error: " + err.message);
+      }
+    }
+
+    function renderTable(data) {
+      const tbody = document.querySelector("#metarTable tbody");
+      tbody.innerHTML = "";
+      data.forEach(r => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${r.station_id || ""}</td>
+          <td>${r.observation_time || ""}</td>
+          <td>${r.temp_c ?? ""}</td>
+          <td>${r.dewpoint_c ?? ""}</td>
+          <td>${r.wind_dir_degrees ?? ""}/${r.wind_speed_kt ?? ""}</td>
+          <td>${r.wind_gust_kt ?? ""}</td>
+          <td>${r.visibility_statute_mi ?? ""}</td>
+          <td>${r.altim_in_hg ?? ""}</td>
+          <td>${r.wx_string ?? ""}</td>
+          <td>${r.flight_category ?? ""}</td>
+          <td>${r.metar_type ?? ""}</td>
+          <td>${r.raw_text ?? ""}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function sortTable(n) {
+      const table = document.getElementById("metarTable");
+      let rows = Array.from(table.rows).slice(1);
+      let asc = table.getAttribute("data-sort") != n;
+      rows.sort((a,b) => {
+        let x = a.cells[n].innerText;
+        let y = b.cells[n].innerText;
+        return asc ? x.localeCompare(y) : y.localeCompare(x);
+      });
+      table.setAttribute("data-sort", asc ? n : "");
+      const tbody = table.tBodies[0];
+      tbody.innerHTML = "";
+      rows.forEach(r => tbody.appendChild(r));
+    }
+
+    function startTimer() {
+      setInterval(() => {
+        countdown--;
+        if (countdown <= 0) {
+          fetchMetars();
+        }
+        document.getElementById("timer").innerText =
+          "Próxima actualización en " + countdown + "s";
+      }, 1000);
+    }
+
+    fetchMetars();
+    startTimer();
+  </script>
+</body>
+</html>
